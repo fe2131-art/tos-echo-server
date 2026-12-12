@@ -1,0 +1,107 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Echo Server for HTTP Debugging, packaged
+    # unmodified from the upstream author's
+    # official Docker Hub image
+    # ealen/echo-server, version-pinned to the
+    # 0.9.2 tag for amd64 and arm64 (verified
+    # from the Docker Hub API), not latest.
+    # Licence: GPL-3.0 (upstream LICENSE
+    # bundled verbatim as upstream-LICENSE.txt);
+    # Echo-Server is developed by Ealenn and
+    # its name is a trademark of its owner. It
+    # answers every HTTP request with a JSON
+    # echo of the method, URL, query, headers,
+    # cookies and body that were sent, for
+    # testing HTTP clients, proxies and
+    # webhooks, in one container on this one
+    # port. There is no database and no
+    # storage: request data is only echoed
+    # back to the same client, nothing is
+    # written to disk, and the reduced log
+    # stays in the container log on the NAS,
+    # so no volume is mounted on purpose and
+    # deleting the app removes everything
+    # (privacy, see the .lang in all 26
+    # languages).
+    image: ealen/echo-server:0.9.2
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # HTTP port only (8080 inside the
+    # container, set with the PORT variable
+    # below so the app can run unprivileged)
+    # at http://<NAS>:18940/. WARNING: there
+    # is NO authentication and the HTTP is
+    # unencrypted, and responses echo back
+    # exactly what was sent, so anyone who
+    # can reach this port can use the app and
+    # see their own request data. Never send
+    # real passwords, tokens or cookies to
+    # it. Trusted LAN only, never expose it
+    # to the internet (see the .lang,
+    # disclosed in all 26 languages). This is
+    # the only published port.
+    ports:
+      - "18940:8080"
+    # No credential is packaged (there is no
+    # login to protect; see the warning
+    # above). The settings are the timezone,
+    # a loopback proxy bypass, the
+    # unprivileged container port, and the
+    # upstream safety options: the
+    # environment-variable, host-information
+    # and file/folder-explorer features are
+    # DISABLED (their upstream defaults are
+    # enabled and would let any unauthenticated
+    # caller read container environment
+    # variables and list or read files;
+    # verified live that with these settings
+    # echo_env_body and echo_file are ignored
+    # and no environment or host section is
+    # returned). Request logs are reduced to
+    # method and URL only, without headers,
+    # cookies or body (LOGS__FORMAT=line;
+    # verified live); note the URL including
+    # its query string is still logged, and
+    # healthcheck pings are not logged.
+    # Third-party API disclosure: the app
+    # makes no outbound connections, sends
+    # no analytics or telemetry and calls no
+    # third-party API. This is disclosed in
+    # the .lang in all 26 languages.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      - PORT=8080
+      - ENABLE__ENVIRONMENT=false
+      - ENABLE__HOST=false
+      - ENABLE__FILE=false
+      - LOGS__FORMAT=line
+      - LOGS__IGNORE__PING=true
+    # Explicit unprivileged user: the nobody
+    # user uid/gid 65534 that the Alpine base
+    # image ships. The app needs no root: it
+    # binds the unprivileged port 8080, its
+    # files under /app are world-readable
+    # (verified), and it writes nothing to
+    # disk. No privileged mode, host
+    # networking or device access is needed.
+    user: "65534:65534"
+    # Healthcheck sends a real HTTP request
+    # to /ping with Node's fetch (the image
+    # ships Node; verified live that the
+    # probe returns 200) and fails when
+    # nothing listens.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18940
+    protocol: http
